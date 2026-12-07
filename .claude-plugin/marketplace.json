@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "discord-mcp",
+  "description": "Discord MCP server and skill maintained by BipBop Labs.",
+  "owner": {
+    "name": "BipBop Labs",
+    "url": "https://github.com/BipBop-Labs"
+  },
+  "plugins": [
+    {
+      "name": "discord-mcp",
+      "source": "./",
+      "description": "Read Discord channels and post via channel webhooks as each user with their nickname, avatar, and MCP client label.",
+      "category": "communication",
+      "tags": [
+        "discord",
+        "mcp",
+        "webhook",
+        "communication"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "discord": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/src/server.mjs"
+      ]
+    }
+  }
+}

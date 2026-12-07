@@ -1,0 +1,15 @@
+{
+  "name": "discord-mcp",
+  "interface": {
+    "displayName": "BipBop Labs - Discord MCP"
+  },
+  "plugins": [
+    {
+      "name": "discord-mcp",
+      "source": {
+        "source": "local",
+        "path": "./"
+      }
+    }
+  ]
+}

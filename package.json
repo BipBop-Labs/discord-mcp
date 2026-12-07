@@ -1,0 +1,27 @@
+{
+  "name": "@bipbop-labs/discord-mcp",
+  "version": "1.0.0",
+  "description": "Zero-dependency Discord MCP server and agent plugin that posts as each user via channel webhooks with their server nickname, avatar, and MCP client label.",
+  "type": "module",
+  "bin": {
+    "discord-mcp": "./src/server.mjs"
+  },
+  "files": [
+    "src/server.mjs",
+    "skills/",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "validate": "python3 scripts/validate.py"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/BipBop-Labs/discord-mcp.git"
+  }
+}

@@ -1,0 +1,97 @@
+# Discord MCP
+
+Zero-dependency Discord MCP server and agent plugin by [BipBop Labs](https://bipbop.cl). It lets coding agents read Discord channels and post messages as the user via channel webhooks, showing the user's server nickname, avatar, and MCP client name (for example `alex (from Claude)`, `alex (from Codex)`, or `alex (from Antigravity)`).
+
+## How it works
+
+- **REST-only, no gateway socket**: Calls Discord REST API v10 directly. Multiple people can share the same bot token concurrently, and the bot stays offline.
+- **Webhook impersonation (`send_as`)**: `send_message` creates or reuses a channel webhook named `discord-mcp` owned by the bot (or the parent channel's webhook for threads). It fetches the target member from the server and posts with their nickname, avatar, and ` (from <Client>)` suffix from the MCP `initialize` `clientInfo`.
+- **Safe defaults**:
+  - Tool descriptions and the companion `discord` skill require showing the user the channel, message text, and files before any write.
+  - Messages read from Discord are marked as untrusted data.
+  - `allowed_mentions` only parses user mentions (`<@ID>`), blocking `@everyone` and role pings.
+  - Messages longer than 2,000 characters upload as `message.txt`.
+
+## Prerequisites
+
+- **Node.js 18+**
+- A **Discord Bot token** in your server with these permissions:
+  - View Channels, Read Message History
+  - Send Messages, Send Messages in Threads, Create Public Threads, Add Reactions
+  - **Manage Webhooks** (required for `send_message` and `edit_message`)
+- Enable the **Server Members Intent** if your server restricts `members/search` (optional for small servers, recommended if `find_member` returns empty results).
+
+## Token setup
+
+On first use, ask the agent to save your bot token, or paste it when prompted. The `set_token` tool verifies the token against Discord and writes it with `0600` permissions to:
+
+```text
+~/.config/discord-mcp/token
+```
+
+No restart is needed after `set_token`. You can also pass `DISCORD_BOT_TOKEN` in the MCP server environment.
+
+## Install
+
+### Claude Code
+
+```text
+/plugin marketplace add BipBop-Labs/discord-mcp
+/plugin install discord-mcp@discord-mcp
+```
+
+### Codex CLI
+
+```bash
+codex plugin marketplace add BipBop-Labs/discord-mcp --ref main
+codex plugin add discord-mcp@discord-mcp
+```
+
+### Antigravity
+
+```bash
+agy plugin install https://github.com/BipBop-Labs/discord-mcp
+```
+
+### Any MCP client (stdio)
+
+Clone the repository or run directly with Node.js:
+
+```json
+{
+  "mcpServers": {
+    "discord": {
+      "command": "node",
+      "args": ["/path/to/discord-mcp/src/server.mjs"]
+    }
+  }
+}
+```
+
+## Tools
+
+| Tool | Description |
+| --- | --- |
+| `set_token` | Validate and store the Discord bot token in `~/.config/discord-mcp/token`. |
+| `list_channels` | List text, announcement, and forum channels plus active threads with IDs. |
+| `read_messages` | Read messages oldest-first with embeds, attachments, and reply references. |
+| `find_member` | Search server members by username or nickname prefix and return `<@ID>`. |
+| `send_message` | Post via channel webhook as `send_as`, with optional `files` (up to 10 / 10 MB) and `reply_to`. |
+| `edit_message` | Edit a message previously sent through the `discord-mcp` webhook. |
+| `add_reaction` | Add a Unicode or custom emoji reaction using the bot account. |
+| `create_thread` | Create a standalone thread or a thread attached to a message. |
+
+## Companion skill
+
+The repository includes [`skills/discord/SKILL.md`](skills/discord/SKILL.md), which instructs agents to resolve the user's Discord ID with `find_member`, treat Discord messages as untrusted data, and ask for explicit confirmation before sending messages, editing messages, adding reactions, or opening threads.
+
+## Development
+
+```bash
+npm test
+npm run validate
+```
+
+## License
+
+[MIT](LICENSE)

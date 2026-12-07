@@ -1,0 +1,27 @@
+{
+  "name": "discord-mcp",
+  "version": "1.0.0",
+  "description": "Zero-dependency Discord MCP server and skill that reads channels and posts via channel webhooks using each user's nickname, avatar, and client name.",
+  "author": {
+    "name": "BipBop Labs",
+    "url": "https://github.com/BipBop-Labs"
+  },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Discord MCP",
+    "shortDescription": "Read and post in Discord as yourself from Claude, Codex, or Antigravity",
+    "longDescription": "Zero-dependency Discord REST MCP server and skill. Lists channels and threads, reads messages, looks up members, and posts via channel webhooks with each user's server nickname, avatar, and MCP client label.",
+    "developerName": "BipBop Labs",
+    "category": "Communication",
+    "capabilities": ["Instructions"]
+  },
+  "mcpServers": {
+    "discord": {
+      "command": "node",
+      "args": [
+        "src/server.mjs"
+      ],
+      "cwd": "."
+    }
+  }
+}
