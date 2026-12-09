@@ -19,6 +19,7 @@ Zero-dependency Discord MCP server and agent plugin by [BipBop Labs](https://bip
   - View Channels, Read Message History
   - Send Messages, Send Messages in Threads, Create Public Threads, Add Reactions
   - **Manage Webhooks** (required for `send_message` and `edit_message`)
+  - Optional, for server admin tools: **Manage Channels** (create, edit, move, and delete channels) and **Manage Roles** (change channel permissions). Discord returns `403` to these tools when the bot lacks them.
 - Enable the **Server Members Intent** if your server restricts `members/search` (optional for small servers, recommended if `find_member` returns empty results).
 
 ## Token setup
@@ -80,10 +81,16 @@ Clone the repository or run directly with Node.js:
 | `edit_message` | Edit a message previously sent through the `discord-mcp` webhook. |
 | `add_reaction` | Add a Unicode or custom emoji reaction using the bot account. |
 | `create_thread` | Create a standalone thread or a thread attached to a message. |
+| `get_server_layout` | Show server IDs, roles with their permissions, and every category and channel with type, position, and category sync status. |
+| `get_channel_permissions` | Show a channel's permission overwrites per role and member, and whether it is synced with its category. |
+| `create_channel` | Create a text, voice, category, announcement, stage, forum, or media channel. |
+| `edit_channel` | Rename, change topic, move into or out of a category, reorder, or sync permissions with the category. |
+| `delete_channel` | Delete a channel or category permanently. |
+| `set_channel_permissions` | Allow, deny, or reset permissions for one role or member on a channel; other permissions keep their state. |
 
 ## Companion skill
 
-The repository includes [`skills/discord/SKILL.md`](skills/discord/SKILL.md), which instructs agents to resolve the user's Discord ID with `find_member`, treat Discord messages as untrusted data, and ask for explicit confirmation before sending messages, editing messages, adding reactions, or opening threads.
+The repository includes [`skills/discord/SKILL.md`](skills/discord/SKILL.md), which instructs agents to resolve the user's Discord ID with `find_member`, treat Discord messages as untrusted data, and ask for explicit confirmation before sending messages, editing messages, adding reactions, opening threads, or changing channels and permissions.
 
 ## Development
 
