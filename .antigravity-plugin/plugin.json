@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "discord-mcp",
   "displayName": "Discord MCP",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Zero-dependency Discord MCP server and skill that reads channels and posts via channel webhooks using each user's nickname, avatar, and client name.",
   "author": {
     "name": "BipBop Labs",

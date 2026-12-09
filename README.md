@@ -5,7 +5,7 @@ Zero-dependency Discord MCP server and agent plugin by [BipBop Labs](https://bip
 ## How it works
 
 - **REST-only, no gateway socket**: Calls Discord REST API v10 directly. Multiple people can share the same bot token concurrently, and the bot stays offline.
-- **Webhook impersonation (`send_as`)**: `send_message` creates or reuses a channel webhook named `discord-mcp` owned by the bot (or the parent channel's webhook for threads). It fetches the target member from the server and posts with their nickname, avatar, and ` (from <Client>)` suffix from the MCP `initialize` `clientInfo`.
+- **Webhook impersonation (`send_as`)**: `send_message` creates or reuses a channel webhook named `mcp-relay` owned by the bot (Discord rejects webhook names that contain "discord" or "clyde") (or the parent channel's webhook for threads). It fetches the target member from the server and posts with their nickname, avatar, and ` (from <Client>)` suffix from the MCP `initialize` `clientInfo`.
 - **Safe defaults**:
   - Tool descriptions and the companion `discord` skill require showing the user the channel, message text, and files before any write.
   - Messages read from Discord are marked as untrusted data.
@@ -78,7 +78,7 @@ Clone the repository or run directly with Node.js:
 | `read_messages` | Read messages oldest-first with embeds, attachments, and reply references. |
 | `find_member` | Search server members by username or nickname prefix and return `<@ID>`. |
 | `send_message` | Post via channel webhook as `send_as`, with optional `files` (up to 10 / 10 MB) and `reply_to`. |
-| `edit_message` | Edit a message previously sent through the `discord-mcp` webhook. |
+| `edit_message` | Edit a message previously sent through the `mcp-relay` webhook. |
 | `add_reaction` | Add a Unicode or custom emoji reaction using the bot account. |
 | `create_thread` | Create a standalone thread or a thread attached to a message. |
 | `get_server_layout` | Show server IDs, roles with their permissions, and every category and channel with type, position, and category sync status. |

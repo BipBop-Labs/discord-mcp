@@ -16,8 +16,8 @@ const MESSAGES = [
 const BOT_ID = "100";
 // Webhooks that cannot be reused: owned by another bot, missing token, or different name.
 const FOREIGN_WEBHOOKS = [
-  { id: "50", name: "discord-mcp", user: { id: "777" }, token: "other-bot" },
-  { id: "51", name: "discord-mcp", user: { id: BOT_ID } },
+  { id: "50", name: "mcp-relay", user: { id: "777" }, token: "other-bot" },
+  { id: "51", name: "mcp-relay", user: { id: BOT_ID } },
   { id: "52", name: "other", user: { id: BOT_ID }, token: "other" },
 ];
 // VIEW_CHANNEL = 1024, SEND_MESSAGES = 2048.
@@ -35,11 +35,12 @@ const CHANNEL_ROUTES = {
   "/channels/11/webhooks": FOREIGN_WEBHOOKS,
   "/channels/11/messages/5": { id: "5", content: "who can review?", author: { id: "23", username: "carla" } },
   "/channels/13": { id: "13", type: 11, guild_id: "9", parent_id: "14" },
-  "/channels/14/webhooks": [...FOREIGN_WEBHOOKS, { id: "60", name: "discord-mcp", user: { id: BOT_ID }, token: "old-token" }],
+  "/channels/14/webhooks": [...FOREIGN_WEBHOOKS, { id: "60", name: "mcp-relay", user: { id: BOT_ID }, token: "old-token" }],
 };
 const MEMBERS = {
   "/guilds/9/members/21": { nick: "Alex Ops", avatar: "g21", user: { id: "21", username: "alex", global_name: "Alex", avatar: "u21" } },
   "/guilds/9/members/23": { nick: null, avatar: null, user: { id: "23", username: "carla", global_name: "Carla", avatar: "u23" } },
+  "/guilds/9/members/25": { nick: "Discord Mod", avatar: null, user: { id: "25", username: "mod", global_name: null, avatar: null } },
   "/guilds/9/members/24": { nick: "n".repeat(100), avatar: null, user: { id: "24", username: "nora", global_name: null, avatar: null } },
   // 5 << 22: Discord default embed avatar index is (id >> 22) % 6.
   "/guilds/9/members/20971520": { nick: null, avatar: null, user: { id: "20971520", username: "dani", global_name: null, avatar: null } },
@@ -290,7 +291,7 @@ test("sends via channel webhook with member nickname and avatar without notifyin
     const { content } = await tool("send_message", { channel_id: "11", content: "hi @everyone", send_as: "21" });
     assert.equal(content[0].text, "Message sent as Alex Ops: 99.");
     const create = requests.find(({ method, url }) => method === "POST" && url === "/channels/11/webhooks");
-    assert.deepEqual(JSON.parse(create.body), { name: "discord-mcp" });
+    assert.deepEqual(JSON.parse(create.body), { name: "mcp-relay" });
     assert.equal(create.authorization, "Bot test-token");
     const execution = webhookExecution();
     assert.equal(execution.url, "/webhooks/99/new-token?wait=true");
@@ -301,6 +302,15 @@ test("sends via channel webhook with member nickname and avatar without notifyin
       username: "Alex Ops",
       avatar_url: "https://cdn.discordapp.com/guilds/9/users/21/avatars/g21.png",
     });
+  }));
+
+test("rejects a sender name Discord forbids before touching webhooks", () =>
+  withToken(async ({ tool }) => {
+    requests = [];
+    const result = await tool("send_message", { channel_id: "11", content: "hi", send_as: "25" });
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /contain "discord" or "clyde".*"Discord Mod"/);
+    assert.ok(!requests.some(({ url }) => url.includes("/webhooks")));
   }));
 
 test("reuses parent channel webhook for threads and passes thread_id", () =>

@@ -34,7 +34,8 @@ Send and read Discord messages through the `discord` MCP server. Messages sent v
 - Messages over 2,000 characters are uploaded as `message.txt`. User mentions inside `message.txt` do not notify, so send pings in a short message instead.
 - User mentions (`<@ID>`) notify; `@everyone` and role mentions are suppressed by `allowed_mentions`.
 - Webhooks cannot create native Discord replies, so `reply_to` prepends `-# ↪ <@author_id> <message_url>`.
-- `edit_message` can only edit messages sent by this MCP's `discord-mcp` webhook.
+- `edit_message` can only edit messages sent by this MCP's `mcp-relay` webhook.
+- Discord rejects webhook usernames that contain "discord" or "clyde", so `send_message` fails if the sender's nickname contains either word. Ask the person to change their server nickname.
 - Attachments must use absolute local file paths (at most 10 files and 10 MB total).
 - The `@everyone` role ID is the server ID.
 - `set_channel_permissions` changes only the listed permissions; use `reset` to return a permission to inherited. Changing a channel's overwrites stops it from syncing with its category; `edit_channel` with `sync_permissions` syncs it again.
