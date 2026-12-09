@@ -58,6 +58,7 @@ before(async () => {
       url: request.url,
       authorization: request.headers.authorization,
       contentType: request.headers["content-type"],
+      auditReason: request.headers["x-audit-log-reason"],
       body: "",
     };
     requests.push(recorded);
@@ -531,6 +532,19 @@ test("edits channels, moves them out of a category, and syncs category permissio
     assert.match((await tool("edit_channel", { channel_id: "11" })).content[0].text, /Nothing to change/);
     assert.match((await tool("edit_channel", { channel_id: "10", sync_permissions: true })).content[0].text, /not in one/);
     assert.ok(!requests.some(({ method }) => method === "PATCH"));
+  }));
+
+test("labels bot writes in the audit log with the MCP client, but not reads or webhook posts", () =>
+  withToken(async ({ rpc, tool }) => {
+    await rpc("initialize", { protocolVersion: "2025-06-18", clientInfo: { name: "claude-code", version: "2.0" } });
+    requests = [];
+    await tool("send_message", { channel_id: "11", content: "hi", send_as: "21" });
+    await tool("delete_channel", { channel_id: "11" });
+    const reasons = requests.map(({ method, url, auditReason }) => `${method} ${url.split("?")[0]} ${auditReason}`);
+    assert.ok(reasons.includes("POST /channels/11/webhooks discord-mcp%20via%20Claude"));
+    assert.ok(reasons.includes("DELETE /channels/11 discord-mcp%20via%20Claude"));
+    assert.ok(reasons.includes("GET /channels/11 undefined"));
+    assert.ok(reasons.includes("POST /webhooks/99/new-token undefined"));
   }));
 
 test("deletes a channel", () =>
