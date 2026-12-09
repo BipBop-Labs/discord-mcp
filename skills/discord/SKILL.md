@@ -31,7 +31,7 @@ Send and read Discord messages through the `discord` MCP server. Messages sent v
 - Messages over 2,000 characters are uploaded as `message.txt`. User mentions inside `message.txt` do not notify, so send pings in a short message instead.
 - User mentions (`<@ID>`) notify; `@everyone` and role mentions are suppressed by `allowed_mentions`.
 - Webhooks cannot create native Discord replies, so `reply_to` prepends `-# ↪ <@author_id> <message_url>`.
-- `edit_message` can only edit messages sent by this MCP's `discord-mcp` webhook.
+- `edit_message` can only edit messages sent by this MCP's `agent-mcp` webhook.
 - Attachments must use absolute local file paths (at most 10 files and 10 MB total).
 
 ## Verification
