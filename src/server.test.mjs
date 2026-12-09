@@ -20,8 +20,18 @@ const FOREIGN_WEBHOOKS = [
   { id: "51", name: "discord-mcp", user: { id: BOT_ID } },
   { id: "52", name: "other", user: { id: BOT_ID }, token: "other" },
 ];
+// VIEW_CHANNEL = 1024, SEND_MESSAGES = 2048.
+const HIDDEN_FROM_EVERYONE = { id: "9", type: 0, allow: "0", deny: "1024" };
 const CHANNEL_ROUTES = {
-  "/channels/11": { id: "11", type: 0, guild_id: "9" },
+  "/channels/10": { id: "10", type: 4, guild_id: "9", name: "Team", permission_overwrites: [HIDDEN_FROM_EVERYONE] },
+  "/channels/11": {
+    id: "11",
+    type: 0,
+    guild_id: "9",
+    name: "general",
+    parent_id: "10",
+    permission_overwrites: [HIDDEN_FROM_EVERYONE, { id: "21", type: 1, allow: "3072", deny: "0" }],
+  },
   "/channels/11/webhooks": FOREIGN_WEBHOOKS,
   "/channels/11/messages/5": { id: "5", content: "who can review?", author: { id: "23", username: "carla" } },
   "/channels/13": { id: "13", type: 11, guild_id: "9", parent_id: "14" },
@@ -51,8 +61,11 @@ before(async () => {
     };
     requests.push(recorded);
     if (request.method === "PUT") {
-      response.writeHead(204);
-      return response.end();
+      request.on("data", (chunk) => (recorded.body += chunk));
+      return request.on("end", () => {
+        response.writeHead(204);
+        response.end();
+      });
     }
     if (request.method === "POST" || request.method === "PATCH") {
       request.on("data", (chunk) => (recorded.body += chunk));
@@ -85,9 +98,16 @@ before(async () => {
     if (request.url === "/users/@me/guilds") return json(200, [{ id: "9", name: "Workspace" }]);
     if (request.url === "/guilds/9/channels") {
       return json(200, [
-        { id: "10", type: 4, name: "Team" },
-        { id: "11", type: 0, name: "general", parent_id: "10" },
-        { id: "12", type: 2, name: "voice" },
+        { id: "15", type: 2, name: "lounge", parent_id: "10", position: 0, permission_overwrites: [] },
+        { id: "11", type: 0, name: "general", parent_id: "10", position: 1, permission_overwrites: [HIDDEN_FROM_EVERYONE] },
+        { id: "10", type: 4, name: "Team", position: 0, permission_overwrites: [HIDDEN_FROM_EVERYONE] },
+        { id: "12", type: 2, name: "voice", position: 0, permission_overwrites: [] },
+      ]);
+    }
+    if (request.url === "/guilds/9/roles") {
+      return json(200, [
+        { id: "9", name: "@everyone", position: 0, permissions: "3072" },
+        { id: "30", name: "Mods", position: 1, permissions: "8" },
       ]);
     }
     if (request.url.startsWith("/guilds/9/members/search?query=nobody&")) return json(200, []);
@@ -153,6 +173,12 @@ test("responds to initialize and exposes all tools", () =>
       "add_reaction",
       "create_thread",
       "find_member",
+      "get_server_layout",
+      "get_channel_permissions",
+      "create_channel",
+      "edit_channel",
+      "delete_channel",
+      "set_channel_permissions",
     ]);
   }));
 
@@ -440,6 +466,101 @@ test("finds members across bot servers and formats mention syntax", () =>
     assert.equal(content[0].text, "<@21> Alex Ops / Alex (alex) in Workspace\n<@22> alexbot [bot] in Workspace");
     assert.equal(requests[1].url, "/guilds/9/members/search?query=ale&limit=5");
     assert.equal((await tool("find_member", { query: "nobody" })).content[0].text, 'No members starting with "nobody".');
+  }));
+
+test("shows server layout with roles, display order, and category sync", () =>
+  withToken(async ({ tool }) => {
+    const { content } = await tool("get_server_layout", {});
+    assert.equal(content[0].text, [
+      "Server Workspace (9)",
+      "Roles, highest first:",
+      "  30 Mods: ADMINISTRATOR",
+      "  9 @everyone: VIEW_CHANNEL, SEND_MESSAGES",
+      "Channels:",
+      "  12 [voice, position 0] voice (0 permission overwrite(s))",
+      "  10 [category, position 0] Team (1 permission overwrite(s))",
+      "    11 [text, position 1] #general (synced with category)",
+      "    15 [voice, position 0] lounge (0 permission overwrite(s))",
+    ].join("\n"));
+    assert.match((await tool("get_server_layout", { guild_id: "8" })).content[0].text, /not in server 8/);
+  }));
+
+test("shows channel permission overwrites with role and member names", () =>
+  withToken(async ({ tool }) => {
+    const { content } = await tool("get_channel_permissions", { channel_id: "11" });
+    assert.equal(content[0].text, [
+      "Permission overwrites in #general. It is not synced with category Team.",
+      "role @everyone (9): deny VIEW_CHANNEL",
+      "member Alex Ops (21): allow VIEW_CHANNEL, SEND_MESSAGES",
+    ].join("\n"));
+  }));
+
+test("creates channels by type name and rejects unknown types without calling Discord", () =>
+  withToken(async ({ tool }) => {
+    requests = [];
+    const { content } = await tool("create_channel", { guild_id: "9", name: " news ", type: "announcement", parent_id: "10" });
+    assert.equal(content[0].text, "Channel created: 99 (#news).");
+    assert.equal(requests[0].url, "/guilds/9/channels");
+    assert.deepEqual(JSON.parse(requests[0].body), { name: "news", type: 5, parent_id: "10" });
+    requests = [];
+    assert.match((await tool("create_channel", { guild_id: "9", name: "x", type: "dm" })).content[0].text, /Unknown channel type/);
+    assert.equal(requests.length, 0);
+  }));
+
+test("edits channels, moves them out of a category, and syncs category permissions", () =>
+  withToken(async ({ tool }) => {
+    requests = [];
+    await tool("edit_channel", { channel_id: "11", name: " renamed ", parent_id: null, position: 2 });
+    assert.deepEqual(JSON.parse(requests[0].body), { name: "renamed", parent_id: null, position: 2 });
+    requests = [];
+    await tool("edit_channel", { channel_id: "11", sync_permissions: true });
+    const patch = requests.find(({ method }) => method === "PATCH");
+    assert.equal(patch.url, "/channels/11");
+    assert.deepEqual(JSON.parse(patch.body), { permission_overwrites: [HIDDEN_FROM_EVERYONE] });
+    requests = [];
+    assert.match((await tool("edit_channel", { channel_id: "11" })).content[0].text, /Nothing to change/);
+    assert.match((await tool("edit_channel", { channel_id: "10", sync_permissions: true })).content[0].text, /not in one/);
+    assert.ok(!requests.some(({ method }) => method === "PATCH"));
+  }));
+
+test("deletes a channel", () =>
+  withToken(async ({ tool }) => {
+    requests = [];
+    assert.equal((await tool("delete_channel", { channel_id: "11" })).content[0].text, "Channel deleted: 11 (#general).");
+    assert.equal(requests[0].method, "DELETE");
+  }));
+
+test("merges permission changes into the current overwrite and removes empty overwrites", () =>
+  withToken(async ({ tool }) => {
+    requests = [];
+    const role = await tool("set_channel_permissions", { channel_id: "11", target_id: "9", allow: ["SEND_MESSAGES"], reset: ["VIEW_CHANNEL"] });
+    assert.equal(role.content[0].text, "Permissions for role @everyone (9) in #general: allow SEND_MESSAGES.");
+    const put = requests.find(({ method }) => method === "PUT");
+    assert.equal(put.url, "/channels/11/permissions/9");
+    assert.deepEqual(JSON.parse(put.body), { type: 0, allow: "2048", deny: "0" });
+    requests = [];
+    const member = await tool("set_channel_permissions", { channel_id: "11", target_id: "21", deny: ["SEND_MESSAGES"] });
+    assert.equal(member.content[0].text, "Permissions for member Alex Ops (21) in #general: allow VIEW_CHANNEL; deny SEND_MESSAGES.");
+    assert.deepEqual(JSON.parse(requests.find(({ method }) => method === "PUT").body), { type: 1, allow: "1024", deny: "2048" });
+    requests = [];
+    const removed = await tool("set_channel_permissions", { channel_id: "11", target_id: "21", reset: ["VIEW_CHANNEL", "SEND_MESSAGES"] });
+    assert.match(removed.content[0].text, /^Removed the overwrite for member Alex Ops/);
+    assert.ok(requests.some(({ method, url }) => method === "DELETE" && url === "/channels/11/permissions/21"));
+  }));
+
+test("rejects unknown, repeated, or missing permissions without calling Discord", () =>
+  withToken(async ({ tool }) => {
+    requests = [];
+    for (const [args, error] of [
+      [{ allow: ["FLY"] }, /Unknown permission: FLY/],
+      [{ allow: ["VIEW_CHANNEL"], deny: ["VIEW_CHANNEL"] }, /more than one list: VIEW_CHANNEL/],
+      [{}, /Nothing to change/],
+    ]) {
+      const result = await tool("set_channel_permissions", { channel_id: "11", target_id: "9", ...args });
+      assert.equal(result.isError, true);
+      assert.match(result.content[0].text, error);
+    }
+    assert.equal(requests.length, 0);
   }));
 
 test("retries after a 429 rate limit", () =>

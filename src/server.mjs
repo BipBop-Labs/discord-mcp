@@ -5,7 +5,10 @@ import { basename, dirname, isAbsolute, join } from "node:path";
 import { createInterface } from "node:readline";
 
 const API_URL = process.env.DISCORD_API_URL ?? "https://discord.com/api/v10";
-const CHANNEL_TYPES_WITH_CONTENT = new Set([0, 5, 15]); // text, announcement, forum
+// Guild channel types by name. Threads (10, 11, 12) are not listed: they are not part of the server layout.
+const CHANNEL_TYPES = { text: 0, voice: 2, category: 4, announcement: 5, stage: 13, forum: 15, media: 16 };
+const CHANNEL_TYPE_NAMES = Object.fromEntries(Object.entries(CHANNEL_TYPES).map(([name, type]) => [type, name]));
+const CHANNEL_TYPES_WITH_CONTENT = new Set([CHANNEL_TYPES.text, CHANNEL_TYPES.announcement, CHANNEL_TYPES.forum]);
 const MAX_MESSAGE_LENGTH = 2000;
 const MAX_RATE_LIMIT_RETRIES = 3;
 const MAX_FILES = 10;
@@ -20,6 +23,23 @@ const THREAD_TYPES = new Set([10, 11, 12]);
 const WEBHOOK_NAME = "discord-mcp";
 const CDN_URL = "https://cdn.discordapp.com";
 const MAX_WEBHOOK_USERNAME = 80;
+const OVERWRITE_TYPES = { role: 0, member: 1 };
+// Discord permission flags: array index = bit. null marks a retired bit.
+const PERMISSIONS = [
+  "CREATE_INSTANT_INVITE", "KICK_MEMBERS", "BAN_MEMBERS", "ADMINISTRATOR", "MANAGE_CHANNELS", "MANAGE_GUILD",
+  "ADD_REACTIONS", "VIEW_AUDIT_LOG", "PRIORITY_SPEAKER", "STREAM", "VIEW_CHANNEL", "SEND_MESSAGES",
+  "SEND_TTS_MESSAGES", "MANAGE_MESSAGES", "EMBED_LINKS", "ATTACH_FILES", "READ_MESSAGE_HISTORY", "MENTION_EVERYONE",
+  "USE_EXTERNAL_EMOJIS", "VIEW_GUILD_INSIGHTS", "CONNECT", "SPEAK", "MUTE_MEMBERS", "DEAFEN_MEMBERS", "MOVE_MEMBERS",
+  "USE_VAD", "CHANGE_NICKNAME", "MANAGE_NICKNAMES", "MANAGE_ROLES", "MANAGE_WEBHOOKS", "MANAGE_GUILD_EXPRESSIONS",
+  "USE_APPLICATION_COMMANDS", "REQUEST_TO_SPEAK", "MANAGE_EVENTS", "MANAGE_THREADS", "CREATE_PUBLIC_THREADS",
+  "CREATE_PRIVATE_THREADS", "USE_EXTERNAL_STICKERS", "SEND_MESSAGES_IN_THREADS", "USE_EMBEDDED_ACTIVITIES",
+  "MODERATE_MEMBERS", "VIEW_CREATOR_MONETIZATION_ANALYTICS", "USE_SOUNDBOARD", "CREATE_GUILD_EXPRESSIONS",
+  "CREATE_EVENTS", "USE_EXTERNAL_SOUNDS", "SEND_VOICE_MESSAGES", null, "SET_VOICE_CHANNEL_STATUS", "SEND_POLLS",
+  "USE_EXTERNAL_APPS", "PIN_MESSAGES", "BYPASS_SLOWMODE",
+];
+const PERMISSION_BITS = new Map(PERMISSIONS.flatMap((name, bit) => (name ? [[name, 1n << BigInt(bit)]] : [])));
+const NEEDS_ADMIN = "The bot needs Manage Channels in the server (and Manage Roles to change permissions); without them Discord returns 403.";
+const PERMISSION_LIST_PROPERTY = { type: "array", items: { type: "string", enum: [...PERMISSION_BITS.keys()] } };
 // Captured from MCP initialize clientInfo so channel members know which client sent the message.
 let clientName;
 
@@ -137,6 +157,90 @@ const TOOLS = [
         limit: { type: "integer", minimum: 1, maximum: 100, default: 10 },
       },
       required: ["query"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "get_server_layout",
+    description: `Show each server's ID, roles (highest first, with their server-wide permissions), and every category and channel with its ID, type, position, and whether its permissions are synced with its category. Use it before changing channels or permissions. ${NEEDS_ADMIN}`,
+    inputSchema: {
+      type: "object",
+      properties: { guild_id: { type: "string", description: "Server ID. Omit to show every server the bot belongs to." } },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "get_channel_permissions",
+    description: "Show the permission overwrites of a channel or category: which roles and members have each permission allowed or denied, and whether the channel is synced with its category.",
+    inputSchema: {
+      type: "object",
+      properties: { channel_id: { type: "string", description: "Channel or category ID" } },
+      required: ["channel_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "create_channel",
+    description: `Create a channel or category in a server. ${ASK_FIRST} Show the server, name, type, and category. ${NEEDS_ADMIN}`,
+    inputSchema: {
+      type: "object",
+      properties: {
+        guild_id: { type: "string", description: "Server ID (from get_server_layout)" },
+        name: { type: "string", description: "Channel name, up to 100 characters" },
+        type: { type: "string", enum: Object.keys(CHANNEL_TYPES), default: "text" },
+        parent_id: { type: "string", description: "Category ID to create the channel in" },
+        topic: { type: "string", description: "Channel topic" },
+      },
+      required: ["guild_id", "name"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "edit_channel",
+    description: `Rename a channel or category, change its topic, move it into or out of a category, reorder it, or sync its permissions with its category. Pass only the fields to change. ${ASK_FIRST} Show the current and new values. ${NEEDS_ADMIN}`,
+    inputSchema: {
+      type: "object",
+      properties: {
+        channel_id: { type: "string", description: "Channel or category ID" },
+        name: { type: "string", description: "New name, up to 100 characters" },
+        topic: { type: "string", description: "New topic. An empty string clears it." },
+        parent_id: { type: ["string", "null"], description: "Category ID to move the channel into, or null to take it out of its category" },
+        position: { type: "integer", minimum: 0, description: "New sort position, as shown by get_server_layout. Discord sorts voice channels separately from the others." },
+        sync_permissions: {
+          type: "boolean",
+          description: "Replace the channel's permission overwrites with its category's (the new category when parent_id is also given)",
+        },
+      },
+      required: ["channel_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "delete_channel",
+    description: `Delete a channel or category and all its messages. This cannot be undone. Deleting a category keeps its channels, without a category. ${ASK_FIRST} Show the exact channel name and say that this cannot be undone. ${NEEDS_ADMIN}`,
+    inputSchema: {
+      type: "object",
+      properties: { channel_id: { type: "string", description: "Channel or category ID" } },
+      required: ["channel_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "set_channel_permissions",
+    description: `Change the permission overwrite of one role or member on a channel or category. Permissions you do not list keep their current state. When nothing is left allowed or denied, the overwrite is removed. A changed channel overwrite stops the channel from syncing with its category. ${ASK_FIRST} Show the channel, the target, and each permission change. ${NEEDS_ADMIN}`,
+    inputSchema: {
+      type: "object",
+      properties: {
+        channel_id: { type: "string", description: "Channel or category ID" },
+        target_id: {
+          type: "string",
+          description: "Role ID or member ID (from get_server_layout or find_member). The @everyone role ID is the server ID.",
+        },
+        allow: { ...PERMISSION_LIST_PROPERTY, description: "Permissions to allow explicitly" },
+        deny: { ...PERMISSION_LIST_PROPERTY, description: "Permissions to deny explicitly" },
+        reset: { ...PERMISSION_LIST_PROPERTY, description: "Permissions to return to inherited (neither allowed nor denied)" },
+      },
+      required: ["channel_id", "target_id"],
       additionalProperties: false,
     },
   },
@@ -386,6 +490,173 @@ async function findMember({ query, limit = 10 }) {
   return lines.length ? lines.join("\n") : `No members starting with "${text}".`;
 }
 
+function permissionNames(bits) {
+  const value = BigInt(bits);
+  const names = [];
+  for (let bit = 0n; value >> bit; bit++) {
+    if ((value >> bit) & 1n) names.push(PERMISSIONS[Number(bit)] ?? `BIT_${bit}`);
+  }
+  return names;
+}
+
+function permissionBits(names = []) {
+  return names.reduce((bits, name) => {
+    if (!PERMISSION_BITS.has(name)) throw new Error(`Unknown permission: ${name}. Use Discord flag names such as VIEW_CHANNEL or SEND_MESSAGES.`);
+    return bits | PERMISSION_BITS.get(name);
+  }, 0n);
+}
+
+function formatRule({ allow, deny }) {
+  const parts = [["allow", allow], ["deny", deny]]
+    .map(([label, bits]) => [label, permissionNames(bits)])
+    .filter(([, names]) => names.length)
+    .map(([label, names]) => `${label} ${names.join(", ")}`);
+  return parts.join("; ") || "no overrides";
+}
+
+function overwriteKey({ id, type, allow, deny }) {
+  return `${id}:${type}:${allow}:${deny}`;
+}
+
+// A channel is synced when its overwrites equal its category's, which is what Discord shows as "Synced".
+function isSynced(channel, parent) {
+  const keys = (overwrites = []) => overwrites.map(overwriteKey).sort().join("|");
+  return keys(channel.permission_overwrites) === keys(parent.permission_overwrites);
+}
+
+function channelLabel(channel) {
+  return CHANNEL_TYPES_WITH_CONTENT.has(channel.type) ? `#${channel.name}` : channel.name;
+}
+
+// Discord sorts voice and stage channels after the others, then by position.
+const VOICE_TYPES = new Set([CHANNEL_TYPES.voice, CHANNEL_TYPES.stage]);
+function byDisplayOrder(a, b) {
+  return VOICE_TYPES.has(a.type) - VOICE_TYPES.has(b.type) || a.position - b.position || a.id.localeCompare(b.id);
+}
+
+async function getServerLayout({ guild_id }) {
+  checkIds([guild_id]);
+  const guilds = (await discord("/users/@me/guilds")).filter((guild) => !guild_id || guild.id === guild_id);
+  if (guild_id && guilds.length === 0) throw new Error(`The bot is not in server ${guild_id}.`);
+  const sections = await Promise.all(
+    guilds.map(async (guild) => {
+      const [channels, roles] = await Promise.all([discord(`/guilds/${guild.id}/channels`), discord(`/guilds/${guild.id}/roles`)]);
+      const roleLines = roles
+        .sort((a, b) => b.position - a.position || b.id.localeCompare(a.id))
+        .map((role) => `  ${role.id} ${role.name}: ${permissionNames(role.permissions).join(", ") || "no permissions"}`);
+      const line = (channel, indent, parent) => {
+        const overwrites = channel.permission_overwrites?.length ?? 0;
+        const permissions = parent && isSynced(channel, parent)
+          ? "synced with category"
+          : `${overwrites} permission overwrite(s)`;
+        const type = CHANNEL_TYPE_NAMES[channel.type] ?? `type ${channel.type}`;
+        return `${indent}${channel.id} [${type}, position ${channel.position}] ${channelLabel(channel)} (${permissions})`;
+      };
+      const sorted = [...channels].sort(byDisplayOrder);
+      const isCategory = (channel) => channel.type === CHANNEL_TYPES.category;
+      // Discord shows channels without a category first, then each category with its channels.
+      const channelLines = [
+        ...sorted.filter((channel) => !channel.parent_id && !isCategory(channel)).map((channel) => line(channel, "  ")),
+        ...sorted.filter(isCategory).flatMap((category) => [
+          line(category, "  "),
+          ...sorted.filter((channel) => channel.parent_id === category.id).map((channel) => line(channel, "    ", category)),
+        ]),
+      ];
+      return [`Server ${guild.name} (${guild.id})`, "Roles, highest first:", ...roleLines, "Channels:", ...channelLines].join("\n");
+    }),
+  );
+  return sections.join("\n\n") || "The bot is not in any server.";
+}
+
+async function guildChannel(channel_id) {
+  const channel = await discord(`/channels/${channel_id}`);
+  if (!channel.guild_id) throw new Error("This works only on server channels.");
+  return channel;
+}
+
+async function overwriteTarget(guildId, roles, { id, type }) {
+  if (type === OVERWRITE_TYPES.role) {
+    const role = roles.find((candidate) => candidate.id === id);
+    return `role ${role?.name ?? "unknown"} (${id})`;
+  }
+  return `member ${displayName(await discord(`/guilds/${guildId}/members/${id}`))} (${id})`;
+}
+
+async function getChannelPermissions({ channel_id }) {
+  checkIds([channel_id]);
+  const channel = await guildChannel(channel_id);
+  const [roles, parent] = await Promise.all([
+    discord(`/guilds/${channel.guild_id}/roles`),
+    channel.parent_id && discord(`/channels/${channel.parent_id}`),
+  ]);
+  const sync = parent ? ` It is ${isSynced(channel, parent) ? "" : "not "}synced with category ${parent.name}.` : "";
+  const overwrites = channel.permission_overwrites ?? [];
+  if (overwrites.length === 0) return `${channelLabel(channel)} has no permission overwrites: it uses server role permissions.${sync}`;
+  const lines = await Promise.all(
+    overwrites.map(async (overwrite) => `${await overwriteTarget(channel.guild_id, roles, overwrite)}: ${formatRule(overwrite)}`),
+  );
+  return [`Permission overwrites in ${channelLabel(channel)}.${sync}`, ...lines].join("\n");
+}
+
+async function createChannel({ guild_id, name, type = "text", parent_id, topic }) {
+  checkIds([guild_id, parent_id]);
+  if (!Object.hasOwn(CHANNEL_TYPES, type)) throw new Error(`Unknown channel type: ${type}. Use one of: ${Object.keys(CHANNEL_TYPES).join(", ")}.`);
+  const title = name.trim();
+  if (!title) throw new Error("Missing channel name.");
+  const channel = await discord(`/guilds/${guild_id}/channels`, {
+    method: "POST",
+    json: { name: title, type: CHANNEL_TYPES[type], parent_id, topic },
+  });
+  return `Channel created: ${channel.id} (${channelLabel(channel)}).`;
+}
+
+async function editChannel({ channel_id, name, topic, parent_id, position, sync_permissions }) {
+  checkIds([channel_id, parent_id ?? undefined]);
+  if (name !== undefined && !name.trim()) throw new Error("Missing name: the new name is empty.");
+  const changes = Object.fromEntries(
+    Object.entries({ name: name?.trim(), topic, parent_id, position }).filter(([, value]) => value !== undefined),
+  );
+  if (sync_permissions) {
+    const categoryId = parent_id === undefined ? (await guildChannel(channel_id)).parent_id : parent_id;
+    if (!categoryId) throw new Error("sync_permissions needs a category, and the channel is not in one.");
+    changes.permission_overwrites = (await discord(`/channels/${categoryId}`)).permission_overwrites;
+  }
+  if (Object.keys(changes).length === 0) throw new Error("Nothing to change: pass name, topic, parent_id, position, or sync_permissions.");
+  const channel = await discord(`/channels/${channel_id}`, { method: "PATCH", json: changes });
+  return `Channel updated: ${channel.id} (${channelLabel(channel)}).`;
+}
+
+async function deleteChannel({ channel_id }) {
+  checkIds([channel_id]);
+  const channel = await discord(`/channels/${channel_id}`, { method: "DELETE" });
+  return `Channel deleted: ${channel.id} (${channelLabel(channel)}).`;
+}
+
+async function setChannelPermissions({ channel_id, target_id, allow, deny, reset }) {
+  checkIds([channel_id, target_id]);
+  const changes = { allow: permissionBits(allow), deny: permissionBits(deny), reset: permissionBits(reset) };
+  if (!changes.allow && !changes.deny && !changes.reset) throw new Error("Nothing to change: list permissions in allow, deny, or reset.");
+  const repeated = (changes.allow & changes.deny) | (changes.allow & changes.reset) | (changes.deny & changes.reset);
+  if (repeated) throw new Error(`A permission appears in more than one list: ${permissionNames(repeated).join(", ")}.`);
+  const channel = await guildChannel(channel_id);
+  const roles = await discord(`/guilds/${channel.guild_id}/roles`);
+  const type = roles.some((role) => role.id === target_id) ? OVERWRITE_TYPES.role : OVERWRITE_TYPES.member;
+  const target = await overwriteTarget(channel.guild_id, roles, { id: target_id, type });
+  const current = channel.permission_overwrites?.find((overwrite) => overwrite.id === target_id);
+  // Merge into the current overwrite so permissions the caller did not list keep their state.
+  const rule = {
+    allow: ((BigInt(current?.allow ?? 0) | changes.allow) & ~changes.deny & ~changes.reset).toString(),
+    deny: ((BigInt(current?.deny ?? 0) | changes.deny) & ~changes.allow & ~changes.reset).toString(),
+  };
+  const path = `/channels/${channel_id}/permissions/${target_id}`;
+  if (rule.allow === "0" && rule.deny === "0") {
+    if (current) await discord(path, { method: "DELETE" });
+    return `Removed the overwrite for ${target} in ${channelLabel(channel)}: it now inherits its permissions.`;
+  }
+  await discord(path, { method: "PUT", json: { type, ...rule } });
+  return `Permissions for ${target} in ${channelLabel(channel)}: ${formatRule(rule)}.`;
+}
+
 async function callTool({ name, arguments: args = {} }) {
   const handlers = {
     set_token: setToken,
@@ -396,6 +667,12 @@ async function callTool({ name, arguments: args = {} }) {
     add_reaction: addReaction,
     create_thread: createThread,
     find_member: findMember,
+    get_server_layout: getServerLayout,
+    get_channel_permissions: getChannelPermissions,
+    create_channel: createChannel,
+    edit_channel: editChannel,
+    delete_channel: deleteChannel,
+    set_channel_permissions: setChannelPermissions,
   };
   try {
     if (!Object.hasOwn(handlers, name)) throw new Error(`Unknown tool: ${name}`);
@@ -411,7 +688,7 @@ async function handle({ method, params }) {
     return {
       protocolVersion: params.protocolVersion,
       capabilities: { tools: {} },
-      serverInfo: { name: "discord", version: "1.0.0" },
+      serverInfo: { name: "discord", version: "1.1.0" },
     };
   }
   if (method === "ping") return {};
