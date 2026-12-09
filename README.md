@@ -11,6 +11,7 @@ Zero-dependency Discord MCP server and agent plugin by [BipBop Labs](https://bip
   - Messages read from Discord are marked as untrusted data.
   - `allowed_mentions` only parses user mentions (`<@ID>`), blocking `@everyone` and role pings.
   - Messages longer than 2,000 characters upload as `message.txt`.
+  - Every change the bot makes shows in the server audit log with the reason `discord-mcp via <Client>`.
 
 ## Prerequisites
 

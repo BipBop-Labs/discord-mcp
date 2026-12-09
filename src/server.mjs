@@ -270,6 +270,8 @@ async function discord(path, { auth = true, token = auth ? savedToken() : undefi
         ...(token && { Authorization: `Bot ${token}` }),
         "User-Agent": "DiscordBot (https://github.com/BipBop-Labs/discord-mcp, 1.0)",
         ...(json && { "Content-Type": "application/json" }),
+        // Server admins see this in the audit log next to every change the bot makes.
+        ...(token && request.method && { "X-Audit-Log-Reason": encodeURIComponent(auditReason()) }),
       },
     });
     const body = await response.json().catch(() => ({}));
@@ -429,6 +431,11 @@ function senderName(member) {
     throw new Error(`Discord rejects webhook names that contain "discord" or "clyde", and this message would post as "${name}". Ask the person to change their server nickname.`);
   }
   return name;
+}
+
+function auditReason() {
+  const client = clientLabel(clientName);
+  return `discord-mcp${client ? ` via ${client}` : ""}`;
 }
 
 function clientLabel(name) {
@@ -694,7 +701,7 @@ async function handle({ method, params }) {
     return {
       protocolVersion: params.protocolVersion,
       capabilities: { tools: {} },
-      serverInfo: { name: "discord", version: "1.1.1" },
+      serverInfo: { name: "discord", version: "1.2.0" },
     };
   }
   if (method === "ping") return {};
