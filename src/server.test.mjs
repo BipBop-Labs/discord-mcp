@@ -16,8 +16,8 @@ const MESSAGES = [
 const BOT_ID = "100";
 // Webhooks that cannot be reused: owned by another bot, missing token, or different name.
 const FOREIGN_WEBHOOKS = [
-  { id: "50", name: "discord-mcp", user: { id: "777" }, token: "other-bot" },
-  { id: "51", name: "discord-mcp", user: { id: BOT_ID } },
+  { id: "50", name: "agent-mcp", user: { id: "777" }, token: "other-bot" },
+  { id: "51", name: "agent-mcp", user: { id: BOT_ID } },
   { id: "52", name: "other", user: { id: BOT_ID }, token: "other" },
 ];
 const CHANNEL_ROUTES = {
@@ -25,7 +25,7 @@ const CHANNEL_ROUTES = {
   "/channels/11/webhooks": FOREIGN_WEBHOOKS,
   "/channels/11/messages/5": { id: "5", content: "who can review?", author: { id: "23", username: "carla" } },
   "/channels/13": { id: "13", type: 11, guild_id: "9", parent_id: "14" },
-  "/channels/14/webhooks": [...FOREIGN_WEBHOOKS, { id: "60", name: "discord-mcp", user: { id: BOT_ID }, token: "old-token" }],
+  "/channels/14/webhooks": [...FOREIGN_WEBHOOKS, { id: "60", name: "agent-mcp", user: { id: BOT_ID }, token: "old-token" }],
 };
 const MEMBERS = {
   "/guilds/9/members/21": { nick: "Alex Ops", avatar: "g21", user: { id: "21", username: "alex", global_name: "Alex", avatar: "u21" } },
@@ -264,7 +264,8 @@ test("sends via channel webhook with member nickname and avatar without notifyin
     const { content } = await tool("send_message", { channel_id: "11", content: "hi @everyone", send_as: "21" });
     assert.equal(content[0].text, "Message sent as Alex Ops: 99.");
     const create = requests.find(({ method, url }) => method === "POST" && url === "/channels/11/webhooks");
-    assert.deepEqual(JSON.parse(create.body), { name: "discord-mcp" });
+    assert.deepEqual(JSON.parse(create.body), { name: "agent-mcp" });
+    assert.doesNotMatch(JSON.parse(create.body).name, /discord/i, "Discord rejects webhook names containing \"discord\"");
     assert.equal(create.authorization, "Bot test-token");
     const execution = webhookExecution();
     assert.equal(execution.url, "/webhooks/99/new-token?wait=true");
