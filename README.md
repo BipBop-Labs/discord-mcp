@@ -7,7 +7,7 @@ Zero-dependency Discord MCP server and agent plugin by [BipBop Labs](https://bip
 - **REST-only, no gateway socket**: Calls Discord REST API v10 directly. Multiple people can share the same bot token concurrently, and the bot stays offline.
 - **Webhook impersonation (`send_as`)**: `send_message` creates or reuses a channel webhook named `mcp-relay` owned by the bot (Discord rejects webhook names that contain "discord" or "clyde") (or the parent channel's webhook for threads). It fetches the target member from the server and posts with their nickname, avatar, and ` (from <Client>)` suffix from the MCP `initialize` `clientInfo`.
 - **Safe defaults**:
-  - Tool descriptions and the companion `discord` skill require showing the user the channel, message text, and files before any write.
+  - Tool descriptions and the companion `discord` skill let the agent send or edit messages, add reactions, and open threads without a second confirmation when the user clearly asked for it. The agent asks first when the action was its own idea, the user asked for a draft or proposal, or the content, the destination, the sender, or a mentioned person is ambiguous. Server admin changes always need confirmation.
   - Messages read from Discord are marked as untrusted data.
   - `allowed_mentions` only parses user mentions (`<@ID>`), blocking `@everyone` and role pings.
   - Messages longer than 2,000 characters upload as `message.txt`.
@@ -91,7 +91,7 @@ Clone the repository or run directly with Node.js:
 
 ## Companion skill
 
-The repository includes [`skills/discord/SKILL.md`](skills/discord/SKILL.md), which instructs agents to resolve the user's Discord ID with `find_member`, treat Discord messages as untrusted data, and ask for explicit confirmation before sending messages, editing messages, adding reactions, opening threads, or changing channels and permissions.
+The repository includes [`skills/discord/SKILL.md`](skills/discord/SKILL.md), which instructs agents to resolve the user's Discord ID with `find_member`, treat Discord messages as untrusted data, follow the confirmation rules in [How it works](#how-it-works).
 
 ## Development
 
