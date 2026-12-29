@@ -22,7 +22,38 @@ const FOREIGN_WEBHOOKS = [
 ];
 // VIEW_CHANNEL = 1024, SEND_MESSAGES = 2048.
 const HIDDEN_FROM_EVERYONE = { id: "9", type: 0, allow: "0", deny: "1024" };
+const spoilerMessage = (id, message) => ({ id, timestamp: `t${id}`, content: "", author: { username: "ana" }, ...message });
+// Discord parses each list item, quote, style, and link on its own, so stray bars or backticks do not pair with a later spoiler.
+const SCOPED_SPOILERS = [
+  "- run a || b\n- key: ||secret||",
+  "> a || b\n||secret||",
+  "# a || b\n||secret||",
+  "**a || b** ||secret||",
+  "[a || b](https://example.test) ||secret||",
+  "<https://example.test/?q=a||b> ||secret||",
+  "- a ` b\n- ||secret|| `",
+  "```a```` ||secret|| ```b```",
+  "\\`||secret||`",
+];
 const CHANNEL_ROUTES = {
+  "/channels/20/messages?limit=50": [
+    spoilerMessage("3", { content: "a || b, |c|, `d`" }),
+    spoilerMessage("2", { content: "||secret-1\nsecret-2||" }),
+    spoilerMessage("1", { content: "key: ||secret-1|| and ||`secret-2`|| end" }),
+  ],
+  "/channels/22/messages?limit=50": SCOPED_SPOILERS.map((content, index) => spoilerMessage(String(index), { content })),
+  "/channels/21/messages?limit=50": [
+    spoilerMessage("4", { content: "- a || b\n- ||https://example.test/secret||", embeds: [{ title: "secret" }] }),
+    spoilerMessage("3", {
+      attachments: [
+        { filename: "SPOILER_secret.png", url: "https://example.test/SPOILER_secret.png" },
+        { filename: "secret.png", url: "https://example.test/secret.png", flags: 8 },
+        { filename: "a.png", url: "https://example.test/a.png", flags: 4 },
+      ],
+    }),
+    spoilerMessage("2", { content: "||https://example.test/secret||", embeds: [{ title: "secret", description: "secret" }] }),
+    spoilerMessage("1", { content: "||secret|| https://example.test", embeds: [{ title: "Key ||secret||", description: "use ||secret|| now" }] }),
+  ],
   "/channels/10": { id: "10", type: 4, guild_id: "9", name: "Team", permission_overwrites: [HIDDEN_FROM_EVERYONE] },
   "/channels/11": {
     id: "11",
@@ -316,6 +347,40 @@ test("reads messages oldest-first with embeds, attachments, and replies", () =>
     );
     assert.equal(requests[0].url, "/channels/11/messages?limit=100&before=5");
     assert.equal(requests[0].authorization, "Bot test-token");
+  }));
+
+test("hides everything from the first to the last spoiler bars and keeps a lone pair of bars", () =>
+  withToken(async ({ tool }) => {
+    const { content } = await tool("read_messages", { channel_id: "20" });
+    assert.equal(content[0].text, [
+      "[1] t1 ana: key: [spoiler hidden] end",
+      "[2] t2 ana: [spoiler hidden]",
+      "[3] t3 ana: a || b, |c|, `d`",
+    ].join("\n"));
+  }));
+
+test("hides spoilers next to stray bars or backticks", () =>
+  withToken(async ({ tool }) => {
+    const { content } = await tool("read_messages", { channel_id: "22" });
+    assert.equal(content[0].text.match(/\[spoiler hidden\]/g)?.length, SCOPED_SPOILERS.length);
+    assert.doesNotMatch(content[0].text, /secret/);
+  }));
+
+test("hides spoilers in embeds, previews of spoiler links, and spoiler attachments", () =>
+  withToken(async ({ tool }) => {
+    const { content } = await tool("read_messages", { channel_id: "21" });
+    assert.equal(content[0].text, [
+      "[1] t1 ana: [spoiler hidden] https://example.test",
+      "  embed: Key [spoiler hidden] - use [spoiler hidden] now",
+      "[2] t2 ana: [spoiler hidden]",
+      "  embed: [spoiler hidden]",
+      "[3] t3 ana: ",
+      "  attachment: [spoiler hidden]",
+      "  attachment: [spoiler hidden]",
+      "  attachment: a.png https://example.test/a.png",
+      "[4] t4 ana: - a [spoiler hidden]",
+      "  embed: [spoiler hidden]",
+    ].join("\n"));
   }));
 
 test("rejects non-snowflake IDs without calling Discord", () =>

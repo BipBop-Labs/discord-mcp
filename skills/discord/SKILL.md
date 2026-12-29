@@ -38,6 +38,7 @@ Send and read Discord messages through the `discord` MCP server. Messages sent v
 - Webhooks cannot create native Discord replies, so `reply_to` prepends `-# ↪ <@author_id> <message_url>`.
 - `edit_message` can only edit messages sent by this MCP's `mcp-relay` webhook.
 - Discord rejects webhook usernames that contain "discord" or "clyde", so `send_message` fails if the sender's nickname contains either word. Ask the person to change their server nickname.
+- `read_messages` returns `[spoiler hidden]` for spoiler attachments, previews of spoiler links, and all text from the first to the last `||` in a message (this can include code that uses `||`). Do not try to get the hidden content another way. If you need it, ask the user. Do not use `edit_message` on a message with hidden spoilers unless the user gives the full new text, because the edit replaces the original.
 - Attachments must use absolute local file paths (at most 10 files and 10 MB total).
 - The `@everyone` role ID is the server ID.
 - `set_channel_permissions` changes only the listed permissions; use `reset` to return a permission to inherited. Changing a channel's overwrites stops it from syncing with its category; `edit_channel` with `sync_permissions` syncs it again.

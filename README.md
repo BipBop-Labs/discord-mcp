@@ -9,6 +9,7 @@ Zero-dependency Discord MCP server and agent plugin by [BipBop Labs](https://bip
 - **Safe defaults**:
   - Tool descriptions and the companion `discord` skill let the agent send or edit messages, add reactions, and open threads without a second confirmation when the user clearly asked for it. The agent asks first when the action was its own idea, the user asked for a draft or proposal, or the content, the destination, the sender, or a mentioned person is ambiguous. Server admin changes always need confirmation.
   - Messages read from Discord are marked as untrusted data.
+  - Spoilers never reach the agent: `read_messages` returns `[spoiler hidden]` for spoiler attachments, previews of spoiler links, and all text from the first to the last `||` in a message. This also hides code that uses `||` more than once.
   - `allowed_mentions` only parses user mentions (`<@ID>`), blocking `@everyone` and role pings.
   - Messages longer than 2,000 characters upload as `message.txt`.
   - Every change the bot makes shows in the server audit log with the reason `discord-mcp via <Client>`.
@@ -82,7 +83,7 @@ Clone the repository or run directly with Node.js:
 | --- | --- |
 | `set_token` | Validate and store the Discord bot token in the configured file. |
 | `list_channels` | List text, announcement, and forum channels plus active threads with IDs. |
-| `read_messages` | Read messages oldest-first with embeds, attachments, and reply references. |
+| `read_messages` | Read messages oldest-first with embeds, attachments, and reply references. Spoilers are hidden. |
 | `find_member` | Search server members by username or nickname prefix and return `<@ID>`. |
 | `send_message` | Post via channel webhook as `send_as`, with optional `files` (up to 10 / 10 MB) and `reply_to`. |
 | `edit_message` | Edit a message previously sent through the `mcp-relay` webhook. |
