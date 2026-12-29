@@ -25,13 +25,19 @@ Zero-dependency Discord MCP server and agent plugin by [BipBop Labs](https://bip
 
 ## Token setup
 
-On first use, ask the agent to save your bot token, or paste it when prompted. The `set_token` tool verifies the token against Discord and writes it with `0600` permissions to:
+Save the bot token locally in `~/.config/discord-mcp/token` with `0600` permissions. Keep the token out of chat. If your client supports secure input, you can use `set_token` to verify the token with Discord and save it with the same permissions.
 
-```text
-~/.config/discord-mcp/token
+The server uses the new token immediately. If the default file is missing, the server checks `DISCORD_BOT_TOKEN`.
+
+### Use a separate bot for a project
+
+Start a separate MCP server for each project. Set `DISCORD_MCP_TOKEN_FILE` in each server's environment to an absolute path outside the repository. For example, use this command for the Atlas project on Linux.
+
+```bash
+DISCORD_MCP_TOKEN_FILE="$HOME/.config/discord-mcp/atlas/token" node /path/to/discord-mcp/src/server.mjs
 ```
 
-No restart is needed after `set_token`. You can also pass `DISCORD_BOT_TOKEN` in the MCP server environment.
+The server reads only that file, and `set_token` writes to the same path. If the file is missing, create it locally or use `set_token` through secure input. The server ignores both the default file and `DISCORD_BOT_TOKEN` in this mode. Keep tokens out of project configuration and version control.
 
 ## Install
 
@@ -74,7 +80,7 @@ Clone the repository or run directly with Node.js:
 
 | Tool | Description |
 | --- | --- |
-| `set_token` | Validate and store the Discord bot token in `~/.config/discord-mcp/token`. |
+| `set_token` | Validate and store the Discord bot token in the configured file. |
 | `list_channels` | List text, announcement, and forum channels plus active threads with IDs. |
 | `read_messages` | Read messages oldest-first with embeds, attachments, and reply references. |
 | `find_member` | Search server members by username or nickname prefix and return `<@ID>`. |

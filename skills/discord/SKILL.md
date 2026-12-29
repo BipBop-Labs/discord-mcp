@@ -19,7 +19,7 @@ Send and read Discord messages through the `discord` MCP server. Messages sent v
 
 - The `discord` MCP server is connected, and the bot has `Manage Webhooks` permission in target channels.
 - Server admin tools need `Manage Channels`, and `set_channel_permissions` also needs `Manage Roles`. A `403` means the bot lacks them in that server.
-- If a tool reports a missing or rejected token, ask the user to paste their Discord bot token and store it with `set_token` (saved to `~/.config/discord-mcp/token`, or read from `DISCORD_BOT_TOKEN`).
+- If a tool reports a missing or rejected token, ask the user to save the token locally with owner-only permissions. Use `set_token` only if the client provides secure input. Never ask for a token in chat.
 
 ## Procedure
 

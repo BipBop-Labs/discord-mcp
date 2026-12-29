@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -137,6 +137,7 @@ async function withServer(savedToken, run, extraEnv = {}) {
     mkdirSync(dirname(tokenPath(home)), { recursive: true });
     writeFileSync(tokenPath(home), `${savedToken}\n`);
   }
+  if (typeof extraEnv === "function") extraEnv = extraEnv(home);
   const server = spawn(process.execPath, [SERVER], {
     env: { PATH: process.env.PATH, DISCORD_API_URL: apiUrl, HOME: home, ...extraEnv },
     stdio: ["pipe", "pipe", "inherit"],
@@ -216,6 +217,61 @@ test("accepts DISCORD_BOT_TOKEN env var when no token file exists", () =>
     },
     { DISCORD_BOT_TOKEN: "env-token" },
   ));
+
+test("the default token file takes precedence over DISCORD_BOT_TOKEN", () =>
+  withServer(
+    "default-token",
+    async ({ tool }) => {
+      requests = [];
+      assert.equal((await tool("list_channels", {})).isError, undefined);
+      assert.equal(requests[0].authorization, "Bot default-token");
+    },
+    { DISCORD_BOT_TOKEN: "env-token" },
+  ));
+
+test("DISCORD_MCP_TOKEN_FILE isolates reads and writes from both default credentials", () =>
+  withServer(
+    "default-token",
+    async ({ tool, home }) => {
+      const path = join(home, "project", "token");
+      requests = [];
+      assert.match((await tool("list_channels", {})).content[0].text, /Missing Discord token.*set_token/);
+      assert.equal(requests.length, 0);
+
+      assert.equal((await tool("set_token", { token: "project-token" })).isError, undefined);
+      assert.equal(readFileSync(path, "utf8"), "project-token\n");
+      assert.equal(statSync(dirname(path)).mode & 0o777, 0o700);
+      assert.equal(statSync(path).mode & 0o777, 0o600);
+      requests = [];
+      assert.equal((await tool("list_channels", {})).isError, undefined);
+      assert.ok(requests.length > 0 && requests.every((req) => req.authorization === "Bot project-token"));
+
+      chmodSync(path, 0o644);
+      writeFileSync(path, "invalid token");
+      requests = [];
+      assert.match((await tool("list_channels", {})).content[0].text, /Invalid Discord token file/);
+      assert.equal(requests.length, 0);
+      assert.equal((await tool("set_token", { token: "replacement" })).isError, undefined);
+      assert.equal(statSync(path).mode & 0o777, 0o600);
+      assert.equal(readFileSync(path, "utf8"), "replacement\n");
+      assert.equal(readFileSync(tokenPath(home), "utf8"), "default-token\n");
+    },
+    (home) => ({ DISCORD_MCP_TOKEN_FILE: join(home, "project", "token"), DISCORD_BOT_TOKEN: "env-token" }),
+  ));
+
+for (const path of ["", "relative/token"]) {
+  test(`rejects DISCORD_MCP_TOKEN_FILE=${JSON.stringify(path)} before contacting Discord`, () =>
+    withServer(
+      "default-token",
+      async ({ tool }) => {
+        requests = [];
+        assert.match((await tool("list_channels", {})).content[0].text, /DISCORD_MCP_TOKEN_FILE.*absolute/);
+        assert.match((await tool("set_token", { token: "new-token" })).content[0].text, /DISCORD_MCP_TOKEN_FILE.*absolute/);
+        assert.equal(requests.length, 0);
+      },
+      { DISCORD_MCP_TOKEN_FILE: path },
+    ));
+}
 
 test("set_token validates and saves the token and works without restart", () =>
   withServer(null, async ({ tool, home }) => {
